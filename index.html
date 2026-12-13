@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#FEE500" />
+  <title>AI 비서실 · 피클 + 메타 뮤즈</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <!-- 설정이 비어 있을 때 -->
+    <section id="setup" class="card setup" hidden>
+      <div class="setup-logo">🛠️</div>
+      <h1>설정이 아직 비어 있어요</h1>
+      <p><code>config.js</code>에 두 값만 넣으면 대시보드가 열립니다.</p>
+      <pre>window.AI_OFFICE_CONFIG = {
+  GOOGLE_CLIENT_ID: "....apps.googleusercontent.com",
+  RELAY_URL: "https://ai-office-relay.onrender.com",
+};</pre>
+      <p class="fine">비밀값(공용 키·세션 키)은 여기에 넣지 않습니다. 그건 Render 환경변수에만 둡니다.</p>
+    </section>
+
+    <!-- 로그인 게이트 -->
+    <section id="gate" class="gate" hidden>
+      <div class="card gate-card">
+        <div class="gate-logo">🗂️</div>
+        <h1>AI 비서실</h1>
+        <p class="gate-sub">피클 + 메타 뮤즈가 같은 방에서 회의하는 대시보드</p>
+        <div id="gsiButton" class="gsi"></div>
+        <p id="gateMessage" class="notice" hidden></p>
+        <p class="fine">허용된 이메일만 들어올 수 있어요. 로그인 세션은 이 탭에만 보관되고, 탭을 닫으면 사라집니다.</p>
+      </div>
+    </section>
+
+    <!-- 앱 -->
+    <section id="app" class="app" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-logo">🗂️</span>
+          <div>
+            <h1>AI 비서실</h1>
+            <p class="brand-sub">피클 + 메타 뮤즈 · 4·6·8턴 자동 회의</p>
+          </div>
+        </div>
+        <div class="who">
+          <span id="userEmail" class="who-email"></span>
+          <button id="logoutBtn" class="ghost-btn" type="button">로그아웃</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="AI 비서실 탭">
+        <button id="tabBtnOffice" class="tab active" role="tab" aria-selected="true" data-tab="office" type="button">🗂️ 비서실 지시</button>
+        <button id="tabBtnRoom" class="tab" role="tab" aria-selected="false" data-tab="room" type="button">💬 에이전트 채팅방</button>
+      </nav>
+
+      <!-- 비서실 지시 -->
+      <section id="panelOffice" class="panel" role="tabpanel" aria-labelledby="tabBtnOffice">
+        <div class="card hint-card">
+          <p><strong>대상 선택 → 1회 질문.</strong> 고른 상대가 바로 답합니다. 25초마다 새 답을 확인하고, 화면에 보인 답은 읽음 처리해요.</p>
+          <p class="sync" id="officeSync">아직 동기화 전</p>
+        </div>
+
+        <div id="officeTimeline" class="timeline" aria-live="polite"></div>
+
+        <form id="officeForm" class="composer card" autocomplete="off">
+          <div class="target-row" role="radiogroup" aria-label="지시 대상">
+            <button type="button" class="target active" data-target="web" role="radio" aria-checked="true">✨ 메타 뮤즈</button>
+            <button type="button" class="target" data-target="pickle" role="radio" aria-checked="false">🥒 피클</button>
+          </div>
+          <div class="composer-row">
+            <textarea id="officeInput" rows="2" maxlength="4000" placeholder="지시를 적어 주세요. 예: 내일 병원 일정 확인해 줘"></textarea>
+            <button id="officeSend" class="send-btn" type="submit">지시 보내기</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- 에이전트 채팅방 -->
+      <section id="panelRoom" class="panel" role="tabpanel" aria-labelledby="tabBtnRoom" hidden>
+        <div class="card modebar">
+          <div class="segmented" id="modeSeg" role="tablist" aria-label="발송 방식">
+            <button type="button" class="seg-btn active" data-mode="single">💬 1회 질문</button>
+            <button type="button" class="seg-btn" data-mode="meeting">🎤 자동 회의</button>
+          </div>
+          <div class="turn-pills" id="turnPills" hidden>
+            <button type="button" class="pill active" data-turns="4">4턴</button>
+            <button type="button" class="pill" data-turns="6">6턴</button>
+            <button type="button" class="pill" data-turns="8">8턴</button>
+          </div>
+          <p class="sync" id="roomSync">아직 동기화 전</p>
+          <p class="fine mode-note">정리·되돌리기는 자동 회의에서만 쓸 수 있어요.</p>
+        </div>
+
+        <div id="roomTimeline" class="timeline" aria-live="polite"></div>
+
+        <form id="roomForm" class="composer card" autocomplete="off">
+          <div class="composer-row">
+            <textarea id="roomInput" rows="2" maxlength="4000" placeholder="1회 질문을 적어 주세요"></textarea>
+            <button id="roomSend" class="send-btn" type="submit">보내기</button>
+          </div>
+          <p class="fine" id="roomModeHint">뮤즈가 바로 답해요.</p>
+        </form>
+      </section>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
