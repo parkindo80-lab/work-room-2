@@ -1,5 +1,6 @@
 /* AI 비서실 대시보드
  * - Google 로그인 게이트: 세션 토큰은 sessionStorage에만 보관, 401이면 로그아웃
+ * - 6자리 PIN 잠금: 로그인 응답이 pin_required=true면 #pinGate로, PIN을 통과해야 #app
  * - 탭 2개: 비서실 지시(1회 질문, 25초 폴링) · 에이전트 채팅방(1회 질문/자동 회의, 28초 동기화)
  * - 3인 구분: 나(노랑 #FEE500) · 피클(민트) · 메타 뮤즈(연보라)
  * - 2턴 이후 중계문은 가운데 한 줄 배지로 접는다.
@@ -29,6 +30,7 @@
     lastSync: null,
     timer: null,
     busy: false,
+    pinBusy: false,
     ackedInFlight: new Set(),
   };
 
@@ -75,7 +77,10 @@
   function readSession() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
-      if (saved && saved.token && saved.expires_at * 1000 > Date.now() + 15000) return saved;
+      if (saved && saved.token && saved.expires_at * 1000 > Date.now() + 15000) {
+        // pin_ok가 없는 예전 세션은 잠금 이전 형식이라 통과로 본다.
+        return { ...saved, pin_ok: saved.pin_ok !== false };
+      }
     } catch (error) { /* 손상된 값은 버린다 */ }
     return null;
   }
@@ -90,8 +95,14 @@
     state.session = null;
   }
 
+  function unlocked() {
+    return Boolean(state.session && state.session.pin_ok !== false);
+  }
+
   function updateWho() {
-    $('userEmail').textContent = state.session ? state.session.email : '';
+    const email = state.session ? state.session.email : '';
+    $('userEmail').textContent = email;
+    $('pinWho').textContent = email ? `${email} 계정으로 로그인됨` : '';
   }
 
   function showGateMessage(message) {
@@ -100,18 +111,54 @@
     box.hidden = !message;
   }
 
-  function requireLogin(message) {
+  function showPinMessage(message) {
+    const box = $('pinMessage');
+    box.textContent = message || '';
+    box.hidden = !message;
+  }
+
+  function showPinGate(message) {
+    $('setup').hidden = true;
+    $('app').hidden = true;
+    $('gate').hidden = true;
+    $('pinGate').hidden = false;
+    updateWho();
+    showPinMessage(message);
+    const input = $('pinInput');
+    input.value = '';
+    try { input.focus(); } catch (error) { /* 모바일 키보드는 사용자가 누를 때 */ }
+  }
+
+  /* 잠금: 토큰·화면·폴링을 모두 버리고 로그인 게이트로 돌아간다. */
+  function lockNow() {
     clearInterval(state.timer);
     state.timer = null;
-    state.session = null;
+    state.busy = false;
+    state.pinBusy = false;
+    state.items = [];
+    state.lastSync = null;
+    state.ackedInFlight.clear();
+    clearSession();
+    ['officeTimeline', 'roomTimeline'].forEach((id) => { const box = $(id); if (box) box.textContent = ''; });
+    ['officeInput', 'roomInput'].forEach((id) => { const box = $(id); if (box) box.value = ''; });
+    const pinInput = $('pinInput');
+    if (pinInput) pinInput.value = '';
     $('app').hidden = true;
+    $('pinGate').hidden = true;
+    $('setup').hidden = true;
     $('gate').hidden = false;
+    showPinMessage('');
+    updateWho();
+  }
+
+  function requireLogin(message) {
+    lockNow();
     showGateMessage(message);
   }
 
   /* ------------------------------------------------------------ api */
   async function api(path, options = {}) {
-    const { method = 'GET', body, auth = true, handle401 = true } = options;
+    const { method = 'GET', body, auth = true, handle401 = true, handle429 = true } = options;
     const headers = { 'Content-Type': 'application/json' };
     if (auth && state.session) headers.Authorization = `Bearer ${state.session.token}`;
 
@@ -128,33 +175,41 @@
       throw network;
     }
 
+    let data = null;
+    try { data = await response.json(); } catch (error) { data = null; }
+    const detail = data && typeof data.detail === 'string' ? data.detail : '';
+    const retryAfter = Number(response.headers.get('Retry-After') || 0) || 0;
+
     if (response.status === 401) {
       if (handle401) {
-        clearSession();
-        requireLogin('세션이 만료됐어요. 다시 로그인해 주세요.');
+        requireLogin(
+          detail === 'pin_required'
+            ? '잠금이 다시 켜졌어요. 다시 로그인하고 6자리 비밀번호를 입력해 주세요.'
+            : '세션이 만료됐어요. 다시 로그인해 주세요.',
+        );
       }
-      const unauthorized = new Error('unauthorized');
+      const unauthorized = new Error(detail || 'unauthorized');
       unauthorized.status = 401;
+      unauthorized.detail = detail;
       throw unauthorized;
     }
 
     if (response.status === 429) {
-      const retry = response.headers.get('Retry-After') || '60';
-      toast(`요청이 너무 잦았어요. ${retry}초 뒤에 다시 시도해 주세요.`);
-      const limited = new Error('rate_limited');
+      if (handle429) toast(`요청이 너무 잦았어요. ${retryAfter || 60}초 뒤에 다시 시도해 주세요.`);
+      const limited = new Error(detail || 'rate_limited');
       limited.status = 429;
+      limited.detail = detail;
+      limited.retryAfter = retryAfter || 60;
       throw limited;
     }
-
-    let data = null;
-    try { data = await response.json(); } catch (error) { data = null; }
 
     if (!response.ok) {
       let message = `요청을 처리하지 못했어요 (${response.status})`;
       if (response.status === 422) message = '입력이 올바르지 않아요. 내용을 확인해 주세요.';
-      else if (data && typeof data.detail === 'string') message = data.detail;
+      else if (detail) message = detail;
       const failure = new Error(message);
       failure.status = response.status;
+      failure.detail = detail;
       throw failure;
     }
     return data || {};
@@ -310,7 +365,7 @@
 
   /* ------------------------------------------------------------ feed */
   async function refreshFeed(options = {}) {
-    if (!state.session) return;
+    if (!unlocked()) return;
     const { silent = false } = options;
     try {
       const data = await api('/api/agent-chat/feed?limit=100');
@@ -328,7 +383,7 @@
     clearInterval(state.timer);
     const interval = state.activeTab === 'office' ? 25000 : 28000;
     state.timer = setInterval(() => {
-      if (!document.hidden && state.session) refreshFeed({ silent: true });
+      if (!document.hidden && unlocked()) refreshFeed({ silent: true });
     }, interval);
   }
 
@@ -454,7 +509,20 @@
       handle401: false,
     })
       .then((data) => {
-        writeSession({ token: data.token, email: data.email, expires_at: data.expires_at });
+        const session = {
+          token: data.token,
+          email: data.email,
+          expires_at: data.expires_at,
+          pin_ok: data.pin_required !== true,
+        };
+        if (data.pin_required === true) {
+          // 잠금 해제 전 토큰은 이 탭에만 두고, 6자리 비밀번호 화면만 연다.
+          writeSession(session);
+          showGateMessage('');
+          showPinGate('');
+          return;
+        }
+        writeSession(session);
         showGateMessage('');
         showApp();
       })
@@ -464,6 +532,54 @@
           : `로그인하지 못했어요: ${error.message}`;
         showGateMessage(message);
       });
+  }
+
+  /* ------------------------------------------------------------ pin unlock */
+  async function submitPin(event) {
+    if (event) event.preventDefault();
+    const input = $('pinInput');
+    const button = $('pinSubmit');
+    const pin = String(input.value || '').replace(/\D/g, '');
+    if (pin.length !== 6 || state.pinBusy) return;
+    if (!state.session) {
+      requireLogin('세션이 만료됐어요. 다시 로그인해 주세요.');
+      return;
+    }
+
+    state.pinBusy = true;
+    button.disabled = true;
+    showPinMessage('');
+    try {
+      const data = await api('/api/auth/pin', {
+        method: 'POST',
+        body: { pin },
+        handle401: false,
+        handle429: false,
+      });
+      writeSession({
+        token: data.token,
+        email: data.email,
+        expires_at: data.expires_at,
+        pin_ok: true,
+      });
+      input.value = '';
+      showApp();
+    } catch (error) {
+      input.value = '';
+      if (error.status === 401 && error.detail === 'unauthorized') {
+        requireLogin('세션이 만료됐어요. 다시 로그인해 주세요.');
+        return;
+      }
+      if (error.status === 429) {
+        showPinMessage(`5회 연속 틀려서 잠시 막혔어요. ${error.retryAfter || 60}초 뒤에 다시 시도해 주세요.`);
+        return;
+      }
+      showPinMessage('비밀번호가 맞지 않아요. 숫자 6자리를 다시 확인해 주세요.');
+      try { input.focus(); } catch (focusError) { /* 무시 */ }
+    } finally {
+      state.pinBusy = false;
+      button.disabled = false;
+    }
   }
 
   function initGoogle() {
@@ -495,6 +611,7 @@
   function showApp() {
     $('setup').hidden = true;
     $('gate').hidden = true;
+    $('pinGate').hidden = true;
     $('app').hidden = false;
     updateWho();
     setOfficeTarget(state.officeTarget);
@@ -522,8 +639,25 @@
     $('roomForm').addEventListener('submit', sendRoom);
 
     $('logoutBtn').addEventListener('click', () => {
-      clearSession();
       requireLogin('');
+    });
+
+    $('lockBtn').addEventListener('click', () => {
+      lockNow();
+      $('lockBtn').blur();
+      toast('잠갔어요. 다시 열려면 로그인하고 6자리 비밀번호를 입력해 주세요.');
+    });
+
+    $('pinForm').addEventListener('submit', submitPin);
+    $('pinSwitchBtn').addEventListener('click', () => {
+      requireLogin('');
+    });
+    $('pinInput').addEventListener('input', () => {
+      const input = $('pinInput');
+      const digits = String(input.value || '').replace(/\D/g, '').slice(0, 6);
+      if (input.value !== digits) input.value = digits;
+      showPinMessage('');
+      if (digits.length === 6) $('pinForm').requestSubmit();
     });
 
     ['officeInput', 'roomInput'].forEach((id) => {
@@ -536,7 +670,7 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && state.session) refreshFeed({ silent: true });
+      if (!document.hidden && unlocked()) refreshFeed({ silent: true });
     });
   }
 
@@ -554,7 +688,8 @@
     initGoogle();
 
     state.session = readSession();
-    if (state.session) showApp();
+    if (state.session && state.session.pin_ok === false) showPinGate('');
+    else if (state.session) showApp();
     else requireLogin('');
   }
 

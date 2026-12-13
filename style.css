@@ -84,6 +84,26 @@ textarea { font-family: inherit; }
   border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.5;
 }
 
+/* ---------------------------------------------------------------- pin gate */
+.pin-form { display: flex; flex-direction: column; gap: 12px; margin: 0 0 12px; }
+.pin-input {
+  width: 100%; border: 1px solid var(--line); background: #fcf9f3;
+  border-radius: 16px; padding: 15px 0;
+  font-size: 30px; font-weight: 700; line-height: 1.1;
+  letter-spacing: 0.55em; text-indent: 0.55em; text-align: center;
+  color: var(--ink); outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.pin-input::placeholder { color: #dcd3c3; letter-spacing: 0.4em; }
+.pin-input:focus {
+  border-color: #e3d6a8; background: #fffdf6;
+  box-shadow: 0 0 0 3px rgba(254, 229, 0, 0.2);
+}
+.pin-submit { width: 100%; }
+#pinGate .notice { margin: 0 0 12px; }
+#pinGate .fine { margin-bottom: 10px; }
+.pin-switch { width: 100%; padding: 9px 12px; font-size: 12.5px; }
+
 /* ---------------------------------------------------------------- app shell */
 .app { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; }
 
@@ -107,6 +127,8 @@ textarea { font-family: inherit; }
   border-radius: 999px; padding: 6px 12px; font-size: 12px;
 }
 .ghost-btn:hover { background: #f4efe5; color: var(--ink); }
+.lock-btn { border-color: #e7dfd0; }
+.lock-btn:hover { background: #fff6d6; border-color: #ecd700; color: #6b5b00; }
 
 /* tabs */
 .tabs {
@@ -287,6 +309,8 @@ textarea:focus { border-color: #e3d6a8; background: #fffdf6; box-shadow: 0 0 0 3
   .brand-sub { font-size: 11px; }
   .brand-logo { width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
   .who-email { display: none; }
+  .ghost-btn { padding: 6px 10px; font-size: 11.5px; }
+  .pin-input { font-size: 26px; padding: 13px 0; }
   .gate-card { padding: 32px 20px 26px; }
   .tab { font-size: 13px; padding: 10px 6px; }
   .hint-card p { font-size: 12.5px; }

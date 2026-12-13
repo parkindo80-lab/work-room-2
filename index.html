@@ -34,6 +34,32 @@
       </div>
     </section>
 
+    <!-- 6자리 비밀번호 잠금 -->
+    <section id="pinGate" class="gate" hidden>
+      <div class="card gate-card">
+        <div class="gate-logo">🔒</div>
+        <h1>잠금을 풀어 주세요</h1>
+        <p class="gate-sub">AI 비서실은 숫자 6자리 비밀번호로 잠겨 있어요.</p>
+        <form id="pinForm" class="pin-form" autocomplete="off">
+          <input
+            id="pinInput"
+            class="pin-input"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="6"
+            autocomplete="one-time-code"
+            aria-label="6자리 비밀번호"
+            placeholder="••••••"
+          />
+          <button id="pinSubmit" class="send-btn pin-submit" type="submit">잠금 해제</button>
+        </form>
+        <p id="pinMessage" class="notice" hidden></p>
+        <p id="pinWho" class="fine"></p>
+        <button id="pinSwitchBtn" class="ghost-btn pin-switch" type="button">다른 계정으로 로그인</button>
+      </div>
+    </section>
+
     <!-- 앱 -->
     <section id="app" class="app" hidden>
       <header class="topbar">
@@ -46,6 +72,7 @@
         </div>
         <div class="who">
           <span id="userEmail" class="who-email"></span>
+          <button id="lockBtn" class="ghost-btn lock-btn" type="button" aria-label="AI 비서실 잠금">🔒 잠금</button>
           <button id="logoutBtn" class="ghost-btn" type="button">로그아웃</button>
         </div>
       </header>
