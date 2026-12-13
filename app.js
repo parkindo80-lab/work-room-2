@@ -15,8 +15,8 @@
 
   const WHO = {
     me: { label: '나', avatar: '나', cls: 'me' },
-    muse: { label: '메타 뮤즈', avatar: '✨', cls: 'muse' },
-    pickle: { label: '피클', avatar: '🥒', cls: 'pickle' },
+    muse: { label: '몽실이', avatar: '✨', cls: 'muse' },
+    pickle: { label: '토토', avatar: '🥒', cls: 'pickle' },
   };
 
   const state = {
@@ -365,12 +365,12 @@
       input.placeholder = '자동 회의 지시를 적어 주세요';
       send.textContent = '회의 시작';
       send.classList.add('meeting');
-      hint.textContent = `메타 뮤즈(기획) → 피클(실행) 순서로 ${state.roomTurns}턴 회의해요.`;
+      hint.textContent = `몽실이(기획) → 토토(실행) 순서로 ${state.roomTurns}턴 회의해요.`;
     } else {
       input.placeholder = '1회 질문을 적어 주세요';
       send.textContent = '보내기';
       send.classList.remove('meeting');
-      hint.textContent = '뮤즈가 바로 답해요.';
+      hint.textContent = '몽실이가 바로 답해요.';
     }
   }
 
